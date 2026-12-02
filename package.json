@@ -1,0 +1,35 @@
+{
+  "name": "docdrift",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.12.0"
+  },
+  "scripts": {
+    "dev": "trigger dev",
+    "review": "tsx --env-file=.env scripts/review-server.ts",
+    "fetch-changelog": "tsx --env-file=.env scripts/fetch-changelog.ts",
+    "check": "tsx --env-file=.env scripts/check.ts",
+    "firecrawl-check": "tsx --env-file=.env scripts/firecrawl-check.ts",
+    "analyze": "tsx --env-file=.env scripts/analyze.ts",
+    "baseline": "tsx --env-file=.env scripts/baseline.ts",
+    "demo": "tsx scripts/demo-fixtures.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx scripts/test.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "latest",
+    "@ai-sdk/otel": "latest",
+    "@trigger.dev/sdk": "latest",
+    "ai": "latest",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "trigger.dev": "latest",
+    "tsx": "latest",
+    "typescript": "latest"
+  }
+}
