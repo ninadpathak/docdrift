@@ -22,14 +22,23 @@
   "dependencies": {
     "@ai-sdk/openai": "latest",
     "@ai-sdk/otel": "latest",
-    "@trigger.dev/sdk": "latest",
+    "@trigger.dev/sdk": "^4.9.4",
     "ai": "latest",
     "zod": "latest"
   },
   "devDependencies": {
     "@types/node": "latest",
-    "trigger.dev": "latest",
+    "trigger.dev": "^4.9.4",
     "tsx": "latest",
     "typescript": "latest"
+  },
+  "overrides": {
+    "tar": "^8.1.5",
+    "ws": "^8.23.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true,
+    "@depot/cli": false
   }
 }
