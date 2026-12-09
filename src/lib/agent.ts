@@ -132,10 +132,11 @@ Edit rules
 If a tool rejects your edit, read its message, fix the edit and try again, or drop it.`;
 
 const PROMPT_VERSION = "p6";
+/** Same bullet, same prompt version: reuse the saved answer, however old. A failed item is never saved. */
 export async function analyzeChange(entry: ChangelogEntry, change: Change): Promise<ChangeResult> {
   const key = sha(`${PROMPT_VERSION}|${change.text}`);
   const saved = readCache<{ at: number; result: ChangeResult }>("changes", key);
-  if (saved && Date.now() - saved.at < 7 * 86_400_000) return { ...saved.result, change };
+  if (saved) return { ...saved.result, change };
   const result = await analyzeFresh(entry, change);
   writeCache("changes", key, { at: Date.now(), result });
   return result;

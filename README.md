@@ -80,6 +80,8 @@ DOCDRIFT_OUT=/tmp/docdrift-demo DOCDRIFT_DEMO=1 npx tsx scripts/review-server.ts
 
 ## Notes
 
+- **Each release is read once:** a check only queues changelog entries whose slug is not in `out/state.json` yet, so an analyzed release is never read again (later edits to it are ignored). Entry pages and each bullet's result are saved in `out/cache/` without expiry, so re-analyzing an entry reuses them and spends no credits; only items that failed are redone. Changing `PROMPT_VERSION` in `src/lib/agent.ts` redoes every item. Firecrawl rate limits (429) are waited out and retried.
+- **Decisions:** the review UI records each decision in `out/analysis/<slug>.json` when you send it, then resumes the waiting run. A decision still counts if that run was cancelled, for example by restarting `npm run dev`.
 - **Local dev only for now:** State and caches are stored on disk under `out/` (override with `DOCDRIFT_OUT`). Move `src/lib/state.ts` and `src/lib/cache.ts` to a database before deploying to Trigger.dev cloud workers.
 - **Observability:** `@ai-sdk/otel` is registered in `src/trigger/drift-agent.ts` so AI SDK 7 model and tool spans show up inline in Trigger.dev run traces.
 - **License:** Apache 2.0

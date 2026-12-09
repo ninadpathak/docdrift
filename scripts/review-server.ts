@@ -126,14 +126,13 @@ async function decide(slug: string, body: any) {
   }
   if (!secretKey) throw new HttpError(503, "TRIGGER_SECRET_KEY is not set, so the server cannot resume the run. Add it to .env and restart.");
   if (!raw.approvalTokenId) throw new HttpError(409, "This analysis has no waitpoint to complete. Re-analyze the entry.");
-  writeAnalysis(slug, { ...raw, status: "deciding", decisions, decidingAt: new Date().toISOString() });
-  try {
-    await wait.completeToken(raw.approvalTokenId, { approved: approved > 0, note, decisions });
-  } catch (err) {
-    writeAnalysis(slug, raw);
-    throw err;
-  }
-  return { status: "deciding" };
+  // The file is the record of the decision. Resuming the run is bookkeeping, and the run is gone if a restarted
+  // `trigger dev` cancelled it, so a failed resume does not lose the reviewer's decision.
+  writeAnalysis(slug, { ...raw, status, decisions, note, decidedAt: new Date().toISOString() });
+  await wait.completeToken(raw.approvalTokenId, { approved: approved > 0, note, decisions }).catch((e) => {
+    console.warn(`Recorded the decision for ${slug}, but could not resume its run: ${e?.message ?? e}`);
+  });
+  return { status };
 }
 
 export function createReviewServer() {

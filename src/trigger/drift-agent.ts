@@ -84,7 +84,13 @@ export const analyzeChangelogEntry = task({
     writeAnalysis(entry.slug, { ...analysis, status: "awaiting_review", approvalTokenId: token.id });
 
     const result = await wait.forToken<Decision>(token);
-    if (readAnalysis(entry.slug)?.approvalTokenId !== token.id) return { status: "superseded" as const };
+    const current = readAnalysis(entry.slug);
+    if (current?.approvalTokenId !== token.id) return { status: "superseded" as const };
+    // The review server records the decision itself; keep it rather than overwrite it.
+    if (current.decidedAt) {
+      metadata.set("status", current.status);
+      return { status: current.status, findings: findings.length };
+    }
 
     const decision: Decision = result.ok ? result.output : { approved: false, note: "Review window expired" };
     const decisions = Object.fromEntries(

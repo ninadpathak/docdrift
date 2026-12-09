@@ -35,7 +35,8 @@ export function planCheck(entries: ChangelogEntry[], max = 5, now = Date.now()) 
     const at = state.queued?.[slug];
     return !!at && now - Date.parse(at) < QUEUE_HOLD_MS;
   };
-  const pending = entries.filter((e) => state.entries[e.slug]?.hash !== entryHash(e) && !queuedRecently(e.slug));
+  // Each release is analyzed once, by slug. Later edits to a recorded entry are ignored; a failed analysis is not recorded, so it is retried.
+  const pending = entries.filter((e) => !state.entries[e.slug] && !queuedRecently(e.slug));
   const fresh = pending.slice(0, max);
   return { unchanged: fresh.length === 0, fresh, skipped: entries.length - fresh.length };
 }

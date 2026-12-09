@@ -271,6 +271,9 @@ test("state: planCheck queues new entries, holds queued ones, retries after the 
   assert.deepEqual(state.planCheck(entries, 5, now + 3 * 3600_000).fresh.map((e) => e.slug), ["a"], "retried after the hold");
   state.markAnalyzed(entries[0]);
   assert.ok(state.planCheck(entries, 5, now + 4 * 3600_000).unchanged);
+  // A recorded release is never read again, even when its summary on the changelog is edited.
+  const edited = [{ ...entries[0], summary: "edited later" }, entries[1]];
+  assert.ok(state.planCheck(edited, 5, now + 5 * 3600_000).unchanged, "edited entry is not re-analyzed");
   assert.equal(state.loadState().queued?.a, undefined);
   assert.throws(() => state.readAnalysis("../etc"));
 });
@@ -489,16 +492,40 @@ await test("Firecrawl failures throw instead of looking like an empty search, an
   assert.ok(!firecrawl.isNotFound(new Error("Firecrawl /scrape failed: 429 Rate limited")));
 });
 
-await test("fetchChanges reads the live entry page every time, so an edited entry shows its new bullets", async () => {
+await test("fetchChanges scrapes an entry page once and reuses it, so re-analyzing costs no credits", async () => {
   const entry = { slug: "v9-9-9", date: "December 1", title: "v9.9.9", url: "https://trigger.dev/changelog/v9-9-9", summary: "" };
   const page = (md: string) => ({ success: true, data: { markdown: md } });
-  await withFetch(200, page("- The first bullet of this release changes a default value."), async () => {
+  await withFetch(200, page("- The first bullet of this release changes a default value."), async (calls) => {
     assert.equal((await fetchChanges(entry)).length, 1);
-  });
-  await withFetch(200, page("- The first bullet of this release changes a default value.\n- A second bullet was added to the entry later on."), async (calls) => {
-    assert.equal((await fetchChanges(entry)).length, 2);
     assert.equal(calls.length, 1);
   });
+  await withFetch(200, page("- Something else entirely, which should never be read."), async (calls) => {
+    assert.equal((await fetchChanges(entry)).length, 1);
+    assert.equal(calls.length, 0);
+  });
+});
+
+await test("a rate-limited Firecrawl call waits as asked and retries", async () => {
+  const real = globalThis.fetch;
+  let n = 0;
+  process.env.FIRECRAWL_API_KEY = "test-key";
+  globalThis.fetch = (async () => {
+    n++;
+    return n === 1
+      ? new Response(JSON.stringify({ success: false, error: "Rate limit exceeded. Please retry after 0s" }), { status: 429 })
+      : new Response(JSON.stringify({ success: true, links: ["https://trigger.dev/docs/limits"] }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    assert.deepEqual(await firecrawl.mapDocs("rate limited query"), ["https://trigger.dev/docs/limits"]);
+    assert.equal(n, 2);
+  } finally {
+    globalThis.fetch = real;
+    delete process.env.FIRECRAWL_API_KEY;
+  }
+  const headers = (v: string | null) => ({ headers: { get: () => v } });
+  assert.equal(firecrawl.retryAfterMs(headers("5"), ""), 5000);
+  assert.equal(firecrawl.retryAfterMs(headers(null), "please retry after 23s, resets at"), 23000);
+  assert.equal(firecrawl.retryAfterMs(headers("600"), ""), 60000);
 });
 
 await test("a live scrape that returns no content throws, so the entry is retried instead of marked analyzed", async () => {

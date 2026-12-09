@@ -9,7 +9,13 @@ export type Change = { id: string; section: string; text: string; parent?: strin
 const MONTH = /^(January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}(, \d{4})?$/;
 
 export async function fetchChangelog(): Promise<ChangelogEntry[]> {
-  return parseChangelog(await scrapeMarkdown(changelogUrl(), { ttlDays: 0 }));
+  return parseChangelog(nonEmpty(await scrapeMarkdown(changelogUrl(), { ttlDays: 0 }), changelogUrl()));
+}
+
+/** An empty page is a failed read, not a page with nothing on it. Throwing lets the next check retry it. */
+function nonEmpty(md: string, url: string) {
+  if (!md.trim()) throw new Error(`Firecrawl returned no content for ${url}`);
+  return md;
 }
 
 export type FirecrawlPageEvent = {
@@ -70,8 +76,9 @@ export function parseChangelog(md: string, baseUrl = changelogUrl()): ChangelogE
   return entries;
 }
 
+/** Each entry page is scraped once and reused, so re-analyzing an entry costs no Firecrawl credits. */
 export async function fetchChanges(entry: ChangelogEntry): Promise<Change[]> {
-  return parseChanges(await scrapeMarkdown(entry.url, { ttlDays: 0 }), entry.slug);
+  return parseChanges(nonEmpty(await scrapeMarkdown(entry.url, { ttlDays: Infinity }), entry.url), entry.slug);
 }
 
 const BOILERPLATE = /^(\d+ (improvements?|server changes?|bug fixes?|patch changes?)|These changes are included|Share this article)/i;

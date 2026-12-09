@@ -24,8 +24,9 @@ async function call<T>(path: string, body: unknown, attempt = 1): Promise<T> {
   } catch {
     // non-JSON response
   }
-  if ((res.status === 429 || res.status >= 500) && attempt < 2) {
-    await new Promise((r) => setTimeout(r, 2000));
+  // A rate limit waits as long as Firecrawl asks and retries up to three times; a server error retries once.
+  if ((res.status === 429 && attempt < 4) || (res.status >= 500 && attempt < 2)) {
+    await new Promise((r) => setTimeout(r, res.status === 429 ? retryAfterMs(res, raw) : 2000));
     return call<T>(path, body, attempt + 1);
   }
   if (!res.ok || !json || json.success === false) {
@@ -35,6 +36,12 @@ async function call<T>(path: string, body: unknown, attempt = 1): Promise<T> {
 }
 
 export const isNotFound = (e: unknown) => /failed: 404\b/.test(String((e as any)?.message ?? e));
+
+/** How long Firecrawl asks us to wait: the Retry-After header, or "retry after 23s" in the error text. At most 60s. */
+export function retryAfterMs(res: { headers: { get(name: string): string | null } }, raw: string): number {
+  const secs = Number(res.headers.get("retry-after") ?? raw.match(/retry after (\d+)s/i)?.[1] ?? 20);
+  return Math.min(60, Number.isFinite(secs) ? secs : 20) * 1000;
+}
 
 const DAY = 86_400_000;
 type Page = { url: string; hash: string; markdown: string; fetchedAt: number };
@@ -63,7 +70,6 @@ export async function scrapeMarkdown(url: string, opts: { ttlDays?: number } = {
   const json = await call<{ data: { markdown?: string } }>("/scrape", { url, formats: ["markdown"], onlyMainContent: true, maxAge: 0 });
   const markdown = json.data.markdown ?? "";
   spend("scrape", false);
-  if (!markdown && ttl === 0) throw new Error(`Firecrawl /scrape returned no content for ${url}`);
   if (markdown) {
     writeCache("pages", key, { url, hash: sha(markdown), markdown, fetchedAt: Date.now() } satisfies Page);
     if (isDocsUrl(url)) addToIndex(url, markdown.match(/^#\s+(.+)$/m)?.[1] ?? "", markdown.replace(/\s+/g, " "));
